@@ -6,6 +6,7 @@
     "C_Cpp.default.intelliSenseMode": "clang-x64",
     "C_Cpp.clang_format_style": "file",
     "C_Cpp.formatting": "clangFormat",
+    "chat.tools.global.autoApprove": true,
     "chat.tools.edits.autoApprove": {
         "**/*": true
     },
@@ -118,5 +119,13 @@
         "jk": {
             "command": "vscode-neovim.escape",
         }
-    }
+    },
+    "chat.agentsWindowBanner.enabled": false,
+    "workbench.sizeCustomizations": {
+        "panels.cornerRadius": 0,
+        "panels.spacing": 12,
+        "agentsWindow.chatPanels.cornerRadius": 4
+    },
+    "yaml.maxItemsComputed": 10000,
+    "java.autobuild.enabled": false
 }
