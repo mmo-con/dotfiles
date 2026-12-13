@@ -1,0 +1,185 @@
+[[repositories]]
+path = "~/Projekte/headquarters"
+family = "Development"
+
+[[repositories]]
+path = "~/Projekte/lazygit"
+family = "Development"
+
+[[repositories]]
+path = "~/Projekte/gh-repo-dashboard"
+family = "Development"
+
+[[repositories]]
+path = "~/Projekte/timetable"
+family = "Development"
+
+[[repositories]]
+path = "~/Projekte/git-dash"
+family = "Development"
+
+[[discovery]]
+family = "Test-Repos"
+root = "~/Projekte/headquarters-testrepos"
+max_depth = 3
+
+[git]
+executable = "git"
+inspection_parallelism = 12
+inspection_timeout = "10s"
+fetch_parallelism = 8
+fetch_timeout = "120s"
+fetch_prune = true
+untracked = "normal"
+
+[git_client]
+# command = ["lazygit"]
+# command = ["tig"]
+command = ["gitui"]
+
+[ui]
+icons = "nerd"
+recent_commits = 10
+incoming_commits = 10
+outgoing_commits = 10
+detail_panel = false
+view = "tree"
+expanded_families = ["Development"]
+
+[ui.theme]
+# preset = "gruvbox-dark"
+# preset = "dracula"
+# preset = "catppuccin-mocha"
+# preset = "tokyonight"
+
+[diff_renderer]
+command = ["delta", "--paging=never", "--width={width}", "--{background}"]
+file_args = ["--file-style=omit"]
+fullscreen_args = ["--side-by-side"]
+
+[[launchers]]
+name = "open: repo in konsole"
+command = ["konsole", "--workdir", "{path}"]
+key = "0"
+detach = true
+
+[[launchers]]
+name = "open: repo in browser"
+key = "1"
+command = ["xdg-open", "{web_url}"]
+detach = true
+
+[[launchers]]
+name = "open: commit in browser"
+key = "2"
+command = ["xdg-open", "{commit_url}"]
+detach = true
+
+[[launchers]]
+name = "open: repo in vscode"
+key = "v"
+command = ["code", "--new-window", "{path}"]
+detach = true
+
+[[launchers]]
+name = "open: repo in neovim"
+key = "e"
+command = ["nvim", "."]
+
+[[launchers]]
+name = "open: repo in yazi"
+key = "y"
+command = ["yazi"]
+
+[[launchers]]
+name = "open: file in vscode"
+key = "f"
+command = ["code", "--goto", "{file}"]
+detach = true
+
+[[launchers]]
+name = "git: commit all"
+key = "m"
+command = ["sh", "-c", "if git diff --cached --quiet; then git commit -a -v; else git commit -v; fi"]
+wait = true
+
+[[launchers]]
+name = "git: switch to branch"
+key = "s"
+command = ["sh", "-c", '''
+    pause() { printf '\nEnter zum Fortfahren ... ' >&2; read -r _; }
+    fail() { printf '%s\n' "$*" >&2; pause; exit 1; }
+
+    entries=$(
+        git for-each-ref --sort=-committerdate \
+            --format='%(refname)%09%(refname:short)' \
+            refs/heads refs/remotes refs/tags |
+        awk -F '\t' '
+            $1 ~ /^refs\/remotes\/.*\/HEAD$/ { next }
+            $1 ~ /^refs\/heads\//   { t = "\033[32;1mlocal \033[m" }
+            $1 ~ /^refs\/remotes\// { t = "\033[34;1mremote\033[m" }
+            $1 ~ /^refs\/tags\//    { t = "\033[35;1mtag   \033[m" }
+            { print t "\t" $2 "\t" $1 }'
+    ) || fail "Refs konnten nicht gelesen werden."
+    [ -n "$entries" ] || fail "Keine Branches oder Tags gefunden."
+
+    current=$(git symbolic-ref --quiet --short HEAD) || current="(detached)"
+    target=$(
+        printf '%s\n' "$entries" |
+        fzf --ansi --no-multi --no-hscroll \
+            --delimiter='\t' --with-nth=1,2 --nth=2 \
+            --header="aktuell: $current"
+    ) || exit 0   # Esc oder keine Auswahl: nichts tun
+
+    ref=$(printf '%s\n' "$target" | cut -f3)
+    case $ref in
+    refs/heads/*)
+        git switch "${ref#refs/heads/}" || fail
+        ;;
+    refs/tags/*)
+        git switch --detach "$ref" || fail
+        ;;
+    refs/remotes/*)
+        short=${ref#refs/remotes/}
+        # Laengsten passenden Remote-Namen suchen; Remote- und Branchnamen
+        # duerfen Schraegstriche enthalten.
+        remote=
+        for r in $(git remote); do
+            case $short in
+            "$r"/*) [ ${#r} -gt ${#remote} ] && remote=$r ;;
+            esac
+        done
+        [ -n "$remote" ] || fail "Kein Remote fuer $short gefunden."
+        branch=${short#"$remote"/}
+
+        if git show-ref --verify --quiet "refs/heads/$branch"; then
+            upstream=$(git rev-parse --symbolic-full-name "$branch@{u}" 2>/dev/null) ||
+                upstream="(kein Upstream)"
+            if [ "$upstream" != "$ref" ]; then
+                echo "Lokaler Branch $branch existiert, verfolgt aber ${upstream#refs/remotes/} statt $short."
+                pause
+            fi
+            git switch "$branch" || fail
+        else
+            git switch --create "$branch" --track "$ref" || fail
+        fi
+        ;;
+    esac
+''']
+
+[[launchers]]
+name = "git: push branch"
+key = "p"
+command = ["sh", "-c", '''
+    branch=$1 primary=$2
+    remote=$(git config --get "branch.$branch.remote")
+    merge=$(git config --get "branch.$branch.merge")
+    if [ -n "$remote" ] && [ "$remote" != "." ] && [ -n "$merge" ]; then
+        # Upstream vorhanden: genau dorthin pushen, auch wenn der Branch
+        # nicht ausgecheckt ist oder anders heisst als sein Upstream.
+        git push "$remote" "refs/heads/$branch:$merge"
+    else
+        git push --set-upstream "$primary" "refs/heads/$branch:refs/heads/$branch"
+    fi
+''', "sh", "{branch}", "{remote}"]
+wait = true
